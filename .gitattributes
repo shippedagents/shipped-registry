@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+*.sol linguist-language=Solidity
+lib/** linguist-vendored -diff
+abi/*.json linguist-generated
+deployments/*.json linguist-generated=false

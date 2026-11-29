@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/shippedagents/shipped-registry/security/advisories/new
+    about: Report security issues privately, never in a public issue.
+  - name: Questions about using Shipped
+    url: https://shippedagents.com
+    about: For help with the app or with Shipped Agents.

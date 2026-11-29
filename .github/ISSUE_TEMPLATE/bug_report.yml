@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in the contracts, tests, scripts or docs doesn't behave as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a vulnerability, don't use this form: follow [SECURITY.md](https://github.com/shippedagents/shipped-registry/blob/main/SECURITY.md).
+  - type: input
+    id: where
+    attributes:
+      label: Contract, function or file
+      placeholder: ShippedDeeds.settleDefault
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include a transaction hash, a failing test or the command you ran.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or Foundry version
+      placeholder: forge 1.8.1, commit abc1234

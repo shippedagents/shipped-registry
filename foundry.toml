@@ -1,0 +1,36 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+cache_path = "cache"
+# The settings every mainnet contract was compiled with. Changing any of them changes the bytecode,
+# and the build no longer reproduces what is deployed.
+solc_version = "0.8.36"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+ffi = false
+fs_permissions = [{ access = "read-write", path = "./cache/render" }]
+
+[lint]
+lint_on_build = false
+
+[fmt]
+line_length = 100
+tab_width = 4
+bracket_spacing = true
+# src/ is published exactly as deployed, so the formatter never rewrites it.
+ignore = ["src/**/*.sol"]
+
+[fuzz]
+runs = 2_000
+
+[invariant]
+runs = 128
+depth = 200
+fail_on_revert = false
+
+[rpc_endpoints]
+robinhood = "https://rpc.mainnet.chain.robinhood.com"
