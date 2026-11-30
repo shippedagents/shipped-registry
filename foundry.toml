@@ -30,7 +30,7 @@ runs = 2_000
 [invariant]
 runs = 128
 depth = 200
-fail_on_revert = false
+fail_on_revert = true
 
 [rpc_endpoints]
 robinhood = "https://rpc.mainnet.chain.robinhood.com"

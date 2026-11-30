@@ -229,11 +229,14 @@ contract DeedFeeSplitTest is ShippedBase {
         assertEq(weth.balanceOf(creator), wethBefore + toCreator);
     }
 
+    /// Whoever settles pays the gas, so a settlement that pledges to the deed and pays the creator
+    /// in ETH stays within a fixed budget.
     function test_settleGas() public {
-        weth.mint(address(split), 1 ether);
-        uint256 gasBefore = gasleft();
-        split.settle(address(weth));
-        emit log_named_uint("settle, pledging, creator paid in ETH", gasBefore - gasleft());
+        uint256 before = creator.balance;
+        (uint256 toCreator, uint256 used) = _settleToMeasured(creator);
+        emit log_named_uint("settle, pledging, creator paid in ETH", used);
+        assertEq(creator.balance, before + toCreator, "paid in ETH");
+        assertLt(used, 250_000);
     }
 
     /// Hands the creator's part to `wallet`, settles 1 WETH before the deadline and checks the
