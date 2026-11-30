@@ -3,7 +3,8 @@
 #
 # For every contract in the deployment record, the compiled runtime code (metadata included) has
 # the recorded immutable values written in and is hashed; the hash must equal the recorded code
-# hash. With an RPC URL, the code is also read from the chain and must hash the same.
+# hash. With an RPC URL, the RPC must serve the record's chain, the code is also read from the
+# chain and must hash the same, and so must the code of each retired contract in the record.
 #
 # Usage: script/verify-deployment.sh [--rpc <url>] [deployment record]
 # Needs forge, cast and jq.
@@ -19,10 +20,24 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+keys=$(jq -r '.contracts // {} | keys_unsorted[]' "$record")
+if [ -z "$keys" ]; then
+  echo "$record lists no contracts" >&2
+  exit 1
+fi
+if [ -n "$rpc" ]; then
+  served=$(cast chain-id --rpc-url "$rpc")
+  recorded=$(jq -r .chainId "$record")
+  if [ "$served" != "$recorded" ]; then
+    echo "the RPC serves chain $served; the record is for chain $recorded" >&2
+    exit 1
+  fi
+fi
+
 forge build --ast --skip test --skip script >/dev/null
 
 failed=0
-for key in $(jq -r '.contracts | keys_unsorted[]' "$record"); do
+for key in $keys; do
   entry=$(jq -c --arg k "$key" '.contracts[$k]' "$record")
   address=$(jq -r .address <<<"$entry")
   fq=$(jq -r .contract <<<"$entry")
@@ -54,8 +69,22 @@ for key in $(jq -r '.contracts | keys_unsorted[]' "$record"); do
   printf '%-20s %s  %-45s %s\n' "$key" "$address" "$fq" "$status"
 done
 
+# Retired contracts were built from sources kept on Sourcify, not here, so only their code on
+# chain is compared with the recorded hash.
+if [ -n "$rpc" ]; then
+  for key in $(jq -r '.retired // {} | keys_unsorted[]' "$record"); do
+    entry=$(jq -c --arg k "$key" '.retired[$k]' "$record")
+    address=$(jq -r .address <<<"$entry")
+    status="match"
+    onchain=$(cast keccak "$(cast code "$address" --rpc-url "$rpc")")
+    [ "$onchain" = "$(jq -r .codeHash <<<"$entry")" ] || status="CHAIN DIFFERS"
+    [ "$status" = "match" ] || failed=1
+    printf '%-20s %s  %-45s %s\n' "retired $key" "$address" "$(jq -r .contract <<<"$entry")" "$status"
+  done
+fi
+
 if [ "$failed" -ne 0 ]; then
-  echo "the build does not reproduce the deployment" >&2
+  echo "the build, the deployment record and the chain do not all agree" >&2
   exit 1
 fi
 if [ -n "$rpc" ]; then

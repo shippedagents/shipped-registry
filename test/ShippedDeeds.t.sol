@@ -5,9 +5,21 @@ import { ShippedBase } from "./Base.t.sol";
 import { ShippedDeeds } from "../src/ShippedDeeds.sol";
 import { ShippedRecords } from "../src/ShippedRecords.sol";
 import { StaticCallCheck } from "../src/checks/StaticCallCheck.sol";
+import { RefundVault } from "../src/RefundVault.sol";
 import { MockERC20 } from "./mocks/MockERC20.sol";
+import { MockFeeToken } from "./mocks/MockFeeToken.sol";
 import { Deed, ProjectKind, Ruling, Status, Terms } from "../src/interfaces/IShipped.sol";
 import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
+
+/// Answers with a word that isn't an ABI bool.
+contract GarbledCheck {
+    fallback() external {
+        assembly {
+            mstore(0, 2)
+            return(0, 32)
+        }
+    }
+}
 
 contract ShippedDeedsTest is ShippedBase {
     function test_create_locksDepositAndMintsBothSides() public {
@@ -675,5 +687,241 @@ contract ShippedDeedsTest is ShippedBase {
                 registry.withdrawFor(who[i], address(weth));
             }
         }
+    }
+
+    function test_fund_ofZeroIsRefused() public {
+        uint256 id = _create(_terms(), 1 ether);
+        vm.prank(funder);
+        vm.expectRevert(ShippedDeeds.TransferMismatch.selector);
+        registry.fund(id, 0);
+    }
+
+    function test_fund_emitsTheAmountAndTheNewBalance() public {
+        uint256 id = _create(_terms(), 1 ether);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Funded(id, funder, 0.5 ether, 1.5 ether);
+        vm.prank(funder);
+        registry.fund(id, 0.5 ether);
+    }
+
+    function _feeTokenTerms() internal returns (MockFeeToken fee, Terms memory t) {
+        fee = new MockFeeToken();
+        vm.prank(owner);
+        registry.setAssetAllowed(address(fee), true);
+        address[3] memory payers = [creator, funder, alice];
+        for (uint256 i; i < payers.length; ++i) {
+            fee.mint(payers[i], 1_000 ether);
+            vm.prank(payers[i]);
+            fee.approve(address(registry), type(uint256).max);
+        }
+        t = _terms();
+        t.asset = address(fee);
+    }
+
+    /// Only what arrives is counted, so the escrow and the registry's books agree.
+    function test_feeOnTransfer_onlyWhatArrivesIsCounted() public {
+        (MockFeeToken fee, Terms memory t) = _feeTokenTerms();
+        uint256 id = _create(t, 100 ether);
+        assertEq(_deed(id).balance, 99 ether);
+        vm.prank(funder);
+        registry.fund(id, 100 ether);
+        assertEq(_deed(id).balance, 198 ether);
+        assertEq(registry.liabilities(address(fee)), 198 ether);
+        assertEq(fee.balanceOf(address(registry)), 198 ether);
+    }
+
+    function test_feeOnTransfer_anAppealBondMustArriveInFull() public {
+        (, Terms memory t) = _feeTokenTerms();
+        uint256 id = _create(_withPanel(t), 10 ether);
+        vm.prank(verifier);
+        registry.rule(id, 10_000, "ok");
+        vm.prank(alice);
+        vm.expectRevert(ShippedDeeds.TransferMismatch.selector);
+        registry.appeal(id, "disagree");
+    }
+
+    /// The trust page's reason for listing only tokens that move exact amounts.
+    function test_feeOnTransfer_aHoldersRefundCannotSettle() public {
+        (, Terms memory t) = _feeTokenTerms();
+        uint256 id = _create(t, 10 ether);
+        vm.warp(T0 + 14 days + 1);
+        vm.prank(verifier);
+        vm.expectRevert(RefundVault.Underfunded.selector);
+        registry.rule(id, 0, "not shipped");
+    }
+
+    function test_markCheck_withoutACheckIsRefused() public {
+        uint256 id = _create(_terms(), 1 ether);
+        vm.expectRevert(ShippedDeeds.NoCheck.selector);
+        registry.markCheck(id);
+    }
+
+    /// A check that reverts reads as not met, but one that answers with malformed data makes the
+    /// call revert. The deed still settles by default once its windows close.
+    function test_check_thatAnswersMalformedDataMakesTheCallRevert() public {
+        Terms memory t = _checkTerms(1);
+        t.check = address(new GarbledCheck());
+        uint256 id = _create(t, 1 ether);
+        vm.expectRevert();
+        registry.markCheck(id);
+        vm.expectRevert();
+        registry.checkMet(id);
+        (,,, uint64 defaultAt,,) = registry.timeline(id);
+        vm.warp(defaultAt + 1);
+        registry.settleDefault(id);
+        assertEq(uint8(_deed(id).status), uint8(Status.Settled));
+    }
+
+    function test_check_marksAndLapsesAreLogged() public {
+        uint256 id = _create(_checkTerms(1), 1 ether);
+        nft.mint(alice);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.CheckMarked(id, bob);
+        vm.prank(bob);
+        registry.markCheck(id);
+        vm.mockCall(address(nft), abi.encodeWithSignature("totalSupply()"), abi.encode(0));
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.CheckLapsed(id);
+        registry.markCheck(id);
+    }
+
+    function test_appeal_lapseIsLogged() public {
+        uint256 id = _create(_withPanel(_terms()), 1 ether);
+        vm.prank(verifier);
+        registry.rule(id, 10_000, "ok");
+        vm.prank(alice);
+        registry.appeal(id, "disagree");
+        vm.warp(block.timestamp + 7 days + 1);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Credited(alice, address(weth), 0.1 ether);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.AppealLapsed(id);
+        registry.finalize(id);
+    }
+
+    function test_setTreasury_refusesZeroAndReachesOpenDeeds() public {
+        vm.prank(owner);
+        vm.expectRevert(ShippedDeeds.ZeroAddress.selector);
+        registry.setTreasury(address(0));
+        uint256 id = _create(_terms(), 1 ether);
+        address next = makeAddr("next treasury");
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.TreasurySet(next);
+        vm.prank(owner);
+        registry.setTreasury(next);
+        vm.prank(verifier);
+        registry.rule(id, 10_000, "ok");
+        assertEq(registry.owed(next, address(weth)), 0.01 ether, "the fee follows the treasury");
+        assertEq(registry.owed(treasury, address(weth)), 0);
+    }
+
+    function test_aRemovedAssetCanStillBeFunded() public {
+        uint256 id = _create(_terms(), 1 ether);
+        vm.prank(owner);
+        registry.setAssetAllowed(address(weth), false);
+        _expectCreateRevert(_terms(), ShippedDeeds.AssetNotAllowed.selector);
+        vm.prank(funder);
+        registry.fund(id, 1 ether);
+        assertEq(_deed(id).balance, 2 ether);
+    }
+
+    function test_ownershipMovesInTwoSteps() public {
+        vm.prank(owner);
+        registry.transferOwnership(alice);
+        assertEq(registry.owner(), owner, "nothing moves until the new owner accepts");
+        assertEq(registry.pendingOwner(), alice);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, bob));
+        registry.acceptOwnership();
+        vm.prank(alice);
+        registry.acceptOwnership();
+        assertEq(registry.owner(), alice);
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, owner));
+        registry.setFeeBps(0);
+    }
+
+    /// Renouncing leaves all five settings as they stand.
+    function test_renouncingFreezesTheFiveSettings() public {
+        vm.prank(owner);
+        registry.renounceOwnership();
+        bytes memory refused =
+            abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, owner);
+        vm.startPrank(owner);
+        vm.expectRevert(refused);
+        registry.setFeeBps(0);
+        vm.expectRevert(refused);
+        registry.setTreasury(alice);
+        vm.expectRevert(refused);
+        registry.setAssetAllowed(address(usd), false);
+        vm.expectRevert(refused);
+        registry.setCreationPaused(true);
+        vm.expectRevert(refused);
+        registry.setRenderer(address(0));
+        vm.stopPrank();
+    }
+
+    /// No appeal window follows a concession or a default, even on a deed with a panel.
+    function test_timeline_noAppealEndAfterAConcessionOrADefault() public {
+        uint256 conceded = _create(_withPanel(_terms()), 1 ether);
+        uint256 defaulted = _create(_withPanel(_terms()), 1 ether);
+        vm.prank(creator);
+        registry.concede(conceded, "");
+        (,,, uint64 defaultAt,,) = registry.timeline(defaulted);
+        vm.warp(defaultAt + 1);
+        registry.settleDefault(defaulted);
+        uint256[2] memory ids = [conceded, defaulted];
+        for (uint256 i; i < 2; ++i) {
+            (,,,, uint64 appealEnd, uint64 panelEnd) = registry.timeline(ids[i]);
+            assertEq(appealEnd, 0);
+            assertEq(panelEnd, 0);
+        }
+    }
+
+    /// `Settled` carries the amounts each side is credited, the creator's after the protocol fee.
+    function test_settled_carriesTheExactAmounts() public {
+        Terms memory t = _terms();
+        t.verifierFee = 0.05 ether;
+        t.allowPartial = true;
+        t.defaultRemainderBps = 2_500;
+        uint256 accepted = _create(t, 2 ether);
+        uint256 rejected = _create(t, 2 ether);
+        uint256 partial_ = _create(t, 1 ether);
+        uint256 defaulted = _create(t, 1 ether);
+
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Credited(verifier, address(weth), 0.05 ether);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Credited(creator, address(weth), 1.9305 ether);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Credited(treasury, address(weth), 0.0195 ether);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Settled(
+            accepted, Ruling.Accepted, 10_000, 1.9305 ether, 0, 0.05 ether, 0.0195 ether
+        );
+        vm.prank(verifier);
+        registry.rule(accepted, 10_000, "ok");
+
+        vm.warp(T0 + 14 days + 1);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Settled(rejected, Ruling.Rejected, 0, 0, 1.95 ether, 0.05 ether, 0);
+        vm.prank(verifier);
+        registry.rule(rejected, 0, "missed");
+
+        // 1 ETH less the 0.05 fee; 60% of 0.95 is 0.57, less 1% is 0.5643.
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Settled(
+            partial_, Ruling.Partial, 6_000, 0.5643 ether, 0.38 ether, 0.05 ether, 0.0057 ether
+        );
+        vm.prank(verifier);
+        registry.rule(partial_, 6_000, "most of it");
+
+        // Silence earns no fee: 25% of 1 ETH is 0.25, less 1% is 0.2475.
+        vm.warp(T0 + 17 days + 1);
+        vm.expectEmit(address(registry));
+        emit ShippedDeeds.Settled(
+            defaulted, Ruling.Default, 2_500, 0.2475 ether, 0.75 ether, 0, 0.0025 ether
+        );
+        registry.settleDefault(defaulted);
     }
 }

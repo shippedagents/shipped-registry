@@ -8,7 +8,8 @@ Every file in `src/` is the exact source of a contract on Robinhood Chain mainne
 byte, a comment included, would make the repository disagree with the chain, so pull requests that
 edit `src/`, `lib/` or the compiler settings in `foundry.toml` won't be merged. A fix to deployed
 behavior means new contracts; open an issue to discuss it first, or follow
-[SECURITY.md](SECURITY.md) if it is a vulnerability.
+[SECURITY.md](SECURITY.md) if it is a vulnerability. A few comments in `src/` refer to files
+outside this repository; they stay as deployed.
 
 Contributions are welcome everywhere else: tests, documentation, the scripts, CI and examples.
 
@@ -20,7 +21,8 @@ You need [Foundry](https://getfoundry.sh) v1.8.1 and `jq`.
 forge fmt --check
 forge build
 forge test
-script/verify-deployment.sh
+script/verify-deployment.sh --rpc https://rpc.mainnet.chain.robinhood.com
+script/check-vendored.sh
 script/export-abi.sh && git diff --exit-code abi
 ```
 

@@ -13,7 +13,7 @@ In the code a bond is called a **deed**, and a holders' payout a **refund**.
 ## Status
 
 - **Live on Robinhood Chain mainnet** (chain ID 4663) since 18 October 2026. The addresses are below and in [deployments/robinhood-mainnet.json](deployments/robinhood-mainnet.json).
-- **Not upgradeable.** There are no proxies and no `delegatecall`. What the owner can still change is listed under [Privileged roles](#privileged-roles). None of it can move a posted bond's escrow or change its terms; the one setting that reaches open bonds is where their protocol fee is paid.
+- **Not upgradeable.** There are no proxies and no `delegatecall`. What the owner can still change is listed under [Privileged roles](#privileged-roles). None of it can move a posted bond's escrow or change its terms. The settings that reach bonds already open are where the protocol fee is paid and how bond tokens render. For bonds that refund holders, the vault owner also chooses who publishes the payout and can veto it.
 - **Not audited.** The contracts have not been audited.
 - **Reproducible.** This repository builds the exact runtime bytecode deployed on mainnet, metadata included. See [Verify the deployment](#verify-the-deployment).
 
@@ -87,9 +87,9 @@ All on Robinhood Chain mainnet. Every file under [`src/`](src) is byte for byte 
 | `JobBoardCheck` | An on-chain check met once an external job board, fixed at deployment, has paid the bond's creator for a job delivered after the bond opened. | [`0x1aC4BF964266c7AA8a27026E41adaF413fB26C16`](https://robinhoodchain.blockscout.com/address/0x1aC4BF964266c7AA8a27026E41adaF413fB26C16) | [Sourcify](https://repo.sourcify.dev/4663/0x1aC4BF964266c7AA8a27026E41adaF413fB26C16) |
 | `AgentCouncil` (council) | A judge of three agent keys that rules when two agree. A bond can name it as verifier, backup verifier or appeal panel. | [`0x71b3F054cfc653d1BA6433b8EF6a5627fA5692db`](https://robinhoodchain.blockscout.com/address/0x71b3F054cfc653d1BA6433b8EF6a5627fA5692db) | [Sourcify](https://repo.sourcify.dev/4663/0x71b3F054cfc653d1BA6433b8EF6a5627fA5692db) |
 | `AgentCouncil` (appeal council) | A second council with its own three keys, for bonds that name it as their appeal panel. | [`0xC0519205a4B96e33D92caFa63d8FEfe99d939B49`](https://robinhoodchain.blockscout.com/address/0xC0519205a4B96e33D92caFa63d8FEfe99d939B49) | [Sourcify](https://repo.sourcify.dev/4663/0xC0519205a4B96e33D92caFa63d8FEfe99d939B49) |
-| `LedgerTreasury` | The registry's treasury. Pays half of each settled bond's protocol fee to the holder of that bond's page in the Shipped Ledger collection, and the rest to the owner. | [`0xEB0212F3d09F7304e8E1eF140F654b11E0c37B3c`](https://robinhoodchain.blockscout.com/address/0xEB0212F3d09F7304e8E1eF140F654b11E0c37B3c) | [Sourcify](https://repo.sourcify.dev/4663/0xEB0212F3d09F7304e8E1eF140F654b11E0c37B3c) |
+| `LedgerTreasury` | The registry's treasury. Pays out a settled bond's protocol fee when anyone calls `pay`: half to the holder of that bond's page in the Shipped Ledger collection, the rest to the owner. | [`0xEB0212F3d09F7304e8E1eF140F654b11E0c37B3c`](https://robinhoodchain.blockscout.com/address/0xEB0212F3d09F7304e8E1eF140F654b11E0c37B3c) | [Sourcify](https://repo.sourcify.dev/4663/0xEB0212F3d09F7304e8E1eF140F654b11E0c37B3c) |
 
-Earlier versions of the renderer (`0x96ea539D97665E30DBE0997C16445C940F599117`) and of the treasury (`0xc6433Ac2EFCeDac422a9e96168cD6898893a36aa`) were replaced on 3 November 2026. Their sources are on Sourcify, and the retired treasury can still pay out the fees of bonds settled during its term. Creation blocks, transactions and code hashes for every contract are in the [deployment record](deployments/robinhood-mainnet.json).
+Earlier versions of the renderer (`0x96ea539D97665E30DBE0997C16445C940F599117`) and of the treasury (`0xc6433Ac2EFCeDac422a9e96168cD6898893a36aa`) were replaced on 3 November 2026. Their sources are verified on Sourcify, and the deployment record keeps their code hashes, which the verification script compares with the chain. Before that treasury, from 18 to 20 October 2026, the owner multisig was the treasury. The first bond settled on 4 November 2026, so neither earlier treasury ever received a fee. Creation blocks, transactions and code hashes for every contract are in the [deployment record](deployments/robinhood-mainnet.json).
 
 Bond assets allowed today: WETH `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73`, USDG `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` and SHIPPED `0xCdF2aD9e12D599640321372499768eCA4C4C0000`. Read the list live with `assetAllowed(address)`.
 
@@ -106,20 +106,20 @@ Bond assets allowed today: WETH `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73`, US
 | Allow or remove an escrow asset | `setAssetAllowed`, line 437 | Checked only by `create` (line 525). Open bonds in a removed asset keep running and can still be funded. |
 | Pause the opening of bonds | `setCreationPaused`, line 443 | Checked only by `create` (line 207). Funding, rulings, appeals, settlement and withdrawals continue. |
 | Replace the renderer | `setRenderer`, line 448 | The images and metadata of bond tokens and records. Read only by `tokenURI`; no payout depends on it. |
-| Hand over or renounce ownership | `transferOwnership`, `renounceOwnership` (OpenZeppelin `Ownable2Step`) | Renouncing would freeze the four settings above as they stand. |
+| Hand over or renounce ownership | `transferOwnership`, `renounceOwnership` (OpenZeppelin `Ownable2Step`) | Renouncing would freeze the five settings above as they stand. |
 
 **Vault owner** ([`src/RefundVault.sol`](src/RefundVault.sol)) can:
 
 | Power | Function | Reach |
 | --- | --- | --- |
-| Veto a proposed payout root | `veto`, line 160 | Only during the root's two-day review (`REVIEW_WINDOW`). The pool keeps its publisher, which proposes again. |
-| Choose the publisher of future pools | `setPublisher`, line 186 | Pools funded afterwards. A pool keeps the publisher it was funded under (line 127). |
-| Move a pool to a new publisher | `reassign`, line 196 | Only when the pool has no root under review or active and its publisher has been silent for 14 days (`REASSIGN_AFTER`). |
+| Veto a proposed payout root | `veto`, line 160 | During each root's two-day review (`REVIEW_WINDOW`), with no limit on how many roots it vetoes. The pool keeps its publisher, which can propose again. |
+| Choose the publisher of future pools | `setPublisher`, line 186 | Pools funded afterwards, which includes the pools of bonds already open that settle later. A pool keeps the publisher it was funded under (line 127). |
+| Move a pool to a new publisher | `reassign`, line 196 | When the pool has no root under review or active and its publisher hasn't proposed for 14 days (`REASSIGN_AFTER`), counted from funding if it never proposed. The new publisher's root becomes final after the same two-day review. |
 | Hand over ownership | `transferOwnership` | The vault can't be renounced (line 211), so a root can always be vetoed during its review. |
 
-The owner can't name itself publisher (`OwnerCannotPublish`, lines 109, 188 and 204) and can't veto a root once its review has ended.
+`OwnerCannotPublish` (lines 109, 188 and 204) refuses the owner's own address as publisher. Any other address can be named. A root whose review has ended is final: the owner can't veto it, and the pool can't be reassigned. [Holders' refunds](docs/trust-and-limitations.md#holders-refunds) sets out what this means for holders.
 
-**What nobody can do.** No function moves a bond's escrow except settlement by that bond's own rules (`_settle`, line 660) and withdrawals to the account the escrow was credited to (`_withdraw`, line 763). No function writes a bond's terms after `create` (`_store`, line 593). Only the judges a bond names can rule on it (`rule`, line 254; `ruleInvalid`, line 277; `decideAppeal`, line 370); anyone else can only trigger an outcome its terms already fix, a met check (`confirmCheck`, line 325) or the default split once every window has closed (`settleDefault`, line 340). Bond tokens and records never move once minted (`_update`, line 773 in the registry and line 32 in the records). The councils, the checks, the fee splits, the factory, the renderer and the treasury have no owner and no setters.
+**What nobody can do.** No function moves a bond's escrow except settlement by that bond's own rules (`_settle`, line 660) and withdrawals to the account the escrow was credited to (`_withdraw`, line 763). Once settlement sends a holders' refund to the vault, who receives it is decided by the publisher and the vault owner, as set out above. No function writes a bond's terms after `create` (`_store`, line 593). Only the judges a bond names can rule on it (`rule`, line 254; `ruleInvalid`, line 277; `decideAppeal`, line 370); anyone else can only trigger an outcome its terms already fix, a met check (`confirmCheck`, line 325) or the default split once every window has closed (`settleDefault`, line 340). Bond tokens and records never move once minted (`_update`, line 773 in the registry and line 32 in the records). The councils, the checks, the fee splits, the factory, the renderer and the treasury have no owner and no setters.
 
 **Roles a bond names.** A bond's verifier, backup verifier and appeal panel decide its outcome within the windows its terms set. The two councils are operated by Shipped: Shipped runs all three member keys of each. The publisher, `0x0ab603c8dB97E3D9fc5A66f85485ef6144037452`, proposes the payout root for each holders' refund. [docs/trust-and-limitations.md](docs/trust-and-limitations.md) covers what each of these can and can't do.
 
@@ -129,7 +129,7 @@ The owner can't name itself publisher (`OwnerCannotPublish`, lines 109, 188 and 
 - **Verifier fee:** set in the bond's terms and paid from the escrow before the split, only for a ruling by the verifier or backup verifier that stands. It is capped at 10% of the escrow (`MAX_VERIFIER_SHARE_BPS`), whatever the terms say.
 - **Appeal bond:** set in the terms and paid in the bond's asset by whoever appeals. It is returned if the panel overturns the ruling or doesn't answer in time, and paid to the panel if the panel upholds it.
 
-The treasury today is `LedgerTreasury`. It pays half of each protocol fee to the holder of the bond's page in the Shipped Ledger collection (`0x88eFCEeF7e35F5A318a62e9B383705811Db34667`, an ERC-721 outside this repository) and the other half to the owner multisig.
+The treasury today is `LedgerTreasury`. Once a bond has settled, anyone can call `pay(deedId)` on it; until someone does, the fee stays in the treasury. It pays half of the bond's protocol fee to whoever holds the bond's page in the Shipped Ledger collection at that moment and the other half to the owner multisig, which also receives the page's half when a bond has no page. A page that hasn't been minted yet holds up the whole fee until it is. The collection (`0x88eFCEeF7e35F5A318a62e9B383705811Db34667`) is an ERC-721 owned by Shipped and kept outside this repository, and its minting has no end date.
 
 ## Build and test
 
@@ -142,9 +142,9 @@ forge build
 forge test
 ```
 
-Dependencies are vendored in `lib/`, so the build needs no network once the compiler is installed. Every file there is byte-identical to its upstream release: OpenZeppelin Contracts v5.4.0 (`c64a1edb67b6e3f4a15cca8909c9482ad33a02b0`) and forge-std v1.16.2 (`bf647bd6046f2f7da30d0c2bf435e5c76a780c1b`), each with its license.
+Dependencies are vendored in `lib/`, so the build needs no network once the compiler is installed. Every file there is byte-identical to its upstream release: OpenZeppelin Contracts v5.4.0 (`c64a1edb67b6e3f4a15cca8909c9482ad33a02b0`) and forge-std v1.16.2 (`bf647bd6046f2f7da30d0c2bf435e5c76a780c1b`), each with its license. `script/check-vendored.sh` compares each file with those commits, and CI runs it on every commit.
 
-The fork tests in `test/fork/` run against mainnet state and are skipped unless `ROBINHOOD_RPC` points at an archive node:
+The fork tests in `test/fork/` run the `JobBoardCheck` source against the job board and the registry as they stood at a past mainnet block. The public RPC keeps only recent state, so they need an archive node and CI doesn't run them. They are skipped unless `ROBINHOOD_RPC` points at one:
 
 ```sh
 ROBINHOOD_RPC=<archive RPC URL> forge test --match-path 'test/fork/*'
@@ -158,7 +158,7 @@ The compiler settings in [`foundry.toml`](foundry.toml) (solc 0.8.36, EVM versio
 script/verify-deployment.sh --rpc https://rpc.mainnet.chain.robinhood.com
 ```
 
-For each contract the script builds the runtime bytecode, writes in the recorded immutables, and checks that its keccak-256 hash equals the hash of the code read from the chain. The comparison covers the CBOR metadata at the end of the bytecode, which commits to the hash of every source file, so a single changed byte in any source, comments included, fails it. Without `--rpc` it checks the build against the recorded hashes only, as CI does on every commit.
+For each contract the script builds the runtime bytecode, writes in the recorded immutables, and checks that its keccak-256 hash equals the hash of the code read from the chain. The comparison covers the CBOR metadata at the end of the bytecode, which commits to the hash of every source file, so a single changed byte in any source, comments included, fails it. With `--rpc` it first checks that the endpoint serves chain 4663, and it also compares the code of the retired contracts with their recorded hashes. Without `--rpc` it checks the build against the recorded hashes only. CI runs it both ways on every commit, and against the chain once a week as well.
 
 You can compare one contract by hand with the same tools:
 
@@ -185,7 +185,7 @@ test/           Foundry tests; mocks/ holds the test tokens, fork/ the mainnet f
 abi/            ABI JSON per deployed contract
 deployments/    addresses, creation transactions, code hashes and immutables
 docs/           specification, integration guide, trust assumptions
-script/         verify-deployment.sh and export-abi.sh
+script/         verify-deployment.sh, check-vendored.sh and export-abi.sh
 lib/            vendored OpenZeppelin Contracts and forge-std
 ```
 

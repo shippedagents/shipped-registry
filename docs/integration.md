@@ -40,7 +40,8 @@ checks before a client funds one:
 | `verifierFee` | The reviewer's fee, in base units. | Paid only for a ruling. The registry caps it at 10% of the escrow. |
 
 `stake` is the worker's own money, locked with the job and paid to the client if the job fails.
-It may be zero.
+It may be zero. Since a rejection pays the stake to the client, the worker names a reviewer the
+client doesn't control.
 
 The outcome for a payment `P`, a stake `S`, a review fee `F` and the protocol fee rate `f`
 (100 bps for every deed opened so far, read from `getDeed(id).feeBps`):

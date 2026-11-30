@@ -156,14 +156,17 @@
       "address": "0x96ea539D97665E30DBE0997C16445C940F599117",
       "block": 92149103,
       "transaction": "0xd1f09677a85eb52254aaec454f0b0f4b0507dadeea723d677a90ffc61b5c2ecf",
-      "replacedAtBlock": 105129089
+      "replacedAtBlock": 105129089,
+      "codeHash": "0xd015531f3e31b3691bd4a76bfd2a9732aaa9aba3e7fa6d729055bc23eabc5fad"
     },
     "treasury": {
       "contract": "LedgerTreasury",
       "address": "0xc6433Ac2EFCeDac422a9e96168cD6898893a36aa",
       "block": 93605994,
       "transaction": "0xbbf456031d2332c8c940c0e1259fce8738abe32966ee15949e688438de8333ae",
-      "replacedAtBlock": 105129089
+      "replacedAtBlock": 105129089,
+      "codeHash": "0xa955199c4394f6e5f128cf10f892d5028a08d14092f8f5a7f0ff1f1f56f24bf2",
+      "ledger": "0x7E1c57052e7AB234Afe0DE400BF894F32388689C"
     }
   }
 }
