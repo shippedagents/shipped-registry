@@ -10,15 +10,30 @@
 # Needs forge, cast and jq.
 set -euo pipefail
 
+usage() { sed -n 's/^# Usage: //p' "$0"; }
+
 cd "$(dirname "$0")/.."
 rpc=""
 record="deployments/robinhood-mainnet.json"
 while [ $# -gt 0 ]; do
   case "$1" in
     --rpc) rpc="${2:?--rpc needs a URL}"; shift 2 ;;
+    -h | --help) usage; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     *) record="$1"; shift ;;
   esac
 done
+
+for tool in forge cast jq; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "$tool not found: install Foundry (https://getfoundry.sh) and jq" >&2
+    exit 1
+  fi
+done
+if [ ! -f "$record" ]; then
+  echo "no deployment record at $record" >&2
+  exit 1
+fi
 
 keys=$(jq -r '.contracts // {} | keys_unsorted[]' "$record")
 if [ -z "$keys" ]; then
@@ -26,7 +41,10 @@ if [ -z "$keys" ]; then
   exit 1
 fi
 if [ -n "$rpc" ]; then
-  served=$(cast chain-id --rpc-url "$rpc")
+  if ! served=$(cast chain-id --rpc-url "$rpc" 2>/dev/null); then
+    echo "can't read a chain ID from $rpc" >&2
+    exit 1
+  fi
   recorded=$(jq -r .chainId "$record")
   if [ "$served" != "$recorded" ]; then
     echo "the RPC serves chain $served; the record is for chain $recorded" >&2
@@ -66,11 +84,11 @@ for key in $keys; do
     [ "$onchain" = "$expected" ] || status="CHAIN DIFFERS"
   fi
   [ "$status" = "match" ] || failed=1
-  printf '%-20s %s  %-45s %s\n' "$key" "$address" "$fq" "$status"
+  printf '%-20s %s  %-48s %s\n' "$key" "$address" "$fq" "$status"
 done
 
-# Retired contracts were built from sources kept on Sourcify, not here, so only their code on
-# chain is compared with the recorded hash.
+# The sources of retired contracts are on Sourcify, so only their code on chain is compared with
+# the recorded hash.
 if [ -n "$rpc" ]; then
   for key in $(jq -r '.retired // {} | keys_unsorted[]' "$record"); do
     entry=$(jq -c --arg k "$key" '.retired[$k]' "$record")
@@ -79,7 +97,7 @@ if [ -n "$rpc" ]; then
     onchain=$(cast keccak "$(cast code "$address" --rpc-url "$rpc")")
     [ "$onchain" = "$(jq -r .codeHash <<<"$entry")" ] || status="CHAIN DIFFERS"
     [ "$status" = "match" ] || failed=1
-    printf '%-20s %s  %-45s %s\n' "retired $key" "$address" "$(jq -r .contract <<<"$entry")" "$status"
+    printf '%-20s %s  %-48s %s\n' "retired $key" "$address" "$(jq -r .contract <<<"$entry")" "$status"
   done
 fi
 
