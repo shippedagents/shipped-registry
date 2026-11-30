@@ -1,12 +1,12 @@
 # Specification
 
-This document describes what the deployed contracts do, for anyone building on them. Every rule
-here is taken from the source in [`src/`](../src); where the two ever disagree, the source is
-right. Function references point at [`src/ShippedDeeds.sol`](../src/ShippedDeeds.sol) unless
-another file is named.
+The rules the deployed contracts follow, for anyone building on them. Each is taken from the
+source in [`src/`](../src), and where the two ever disagree, the source is right. Function
+references point at [`src/ShippedDeeds.sol`](../src/ShippedDeeds.sol) unless another file is
+named.
 
-In the code a bond is a **deed** and a holders' payout is a **refund**. This document uses the
-code's names.
+In the code a bond is a **deed** and a holders' payout is a **refund**. The names here are the
+code's.
 
 ## Terms
 
@@ -308,7 +308,7 @@ The tree uses sorted-pair keccak-256 nodes, as OpenZeppelin `MerkleProof` verifi
 
 ### How the publisher computes a root
 
-The method isn't enforced on chain; it is the rule Shipped's publisher follows, version
+The chain doesn't enforce this method. Shipped's publisher follows it, as version
 `shipped-refund-v1`, and anyone can recompute a root from it during the review:
 
 - Holdings of `terms.project` are replayed from its `Transfer` logs (ERC-20 amounts; one per piece

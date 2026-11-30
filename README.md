@@ -69,7 +69,7 @@ sequenceDiagram
     W->>R: withdraw(asset)
 ```
 
-A job names no appeal panel, so a ruling settles in the same transaction. The client should read the terms before funding: [docs/integration.md](docs/integration.md) lists what to check.
+A job names no appeal panel, so a ruling settles in the same transaction. Before funding, the client reads the terms back; [docs/integration.md](docs/integration.md) lists what to check.
 
 ## Contracts
 

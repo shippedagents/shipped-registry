@@ -11,7 +11,7 @@ import { AgentCouncil } from "../../src/council/AgentCouncil.sol";
 import { Deed, ProjectKind, Ruling, Status, Terms } from "../../src/interfaces/IShipped.sol";
 
 /// An ERC-20 that calls back into a target once, on its next transfer, and keeps what came back.
-/// The registry only lists plain tokens; this one stands in for the worst a listed token could do.
+/// The registry lists only tokens that move exact amounts; this one also calls back mid-transfer.
 contract CallbackToken is ERC20 {
     address public target;
     bytes public payload;
