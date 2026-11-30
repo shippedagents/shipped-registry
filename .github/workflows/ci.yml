@@ -4,12 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly, so a change on chain or in the record is caught without a push.
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -35,8 +39,36 @@ jobs:
       - name: Test
         run: forge test
 
-      - name: Reproduce the deployed bytecode
+      - name: Reproduce the recorded bytecode
         run: script/verify-deployment.sh
 
       - name: ABI is current
         run: script/export-abi.sh && git diff --exit-code -- abi
+
+  chain:
+    name: deployment matches the chain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.1
+
+      - name: Compare the build and the record with Robinhood Chain mainnet
+        run: script/verify-deployment.sh --rpc https://rpc.mainnet.chain.robinhood.com
+
+  vendored:
+    name: vendored libraries match upstream
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare lib/ with the upstream releases
+        run: script/check-vendored.sh
