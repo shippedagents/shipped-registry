@@ -379,7 +379,8 @@ member:
   its error comes back and the vote reverts.
 - `ballots(deedId)` returns each member's vote in the current round.
 - `withdraw(asset)`, by anyone, sends what the registry owes the council (verifier fees and kept
-  appeal bonds) and anything it holds in `asset` to `BENEFICIARY()`.
+  appeal bonds) and anything it holds in `asset` to `BENEFICIARY()`. On mainnet both councils' beneficiary is the
+  owner multisig.
 
 There is no owner. A new set of members is a new deployment that only deeds opened afterwards can
 name. If two members never agree within a window, the deed proceeds as if that judge were silent.

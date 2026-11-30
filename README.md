@@ -133,7 +133,7 @@ The treasury today is `LedgerTreasury`. Once a bond has settled, anyone can call
 
 ## Build and test
 
-You need [Foundry](https://getfoundry.sh). CI uses v1.8.1.
+You need [Foundry](https://getfoundry.sh) v1.8.1, the version CI runs (`foundryup --install v1.8.1`), and `jq`. Older Foundry releases fail two tests.
 
 ```sh
 git clone https://github.com/shippedagents/shipped-registry.git
@@ -142,6 +142,8 @@ forge build
 forge test
 ```
 
+The build prints three compiler warnings: two for an identifier named `at` in the deployed treasury, which can't change, and one for the `selfdestruct` in a test of code that exists for a single transaction.
+
 Dependencies are vendored in `lib/`, so the build needs no network once the compiler is installed. Every file there is byte-identical to its upstream release: OpenZeppelin Contracts v5.4.0 (`c64a1edb67b6e3f4a15cca8909c9482ad33a02b0`) and forge-std v1.16.2 (`bf647bd6046f2f7da30d0c2bf435e5c76a780c1b`), each with its license. `script/check-vendored.sh` compares each file with those commits, and CI runs it on every commit.
 
 The fork tests in `test/fork/` run the `JobBoardCheck` source against the job board and the registry as they stood at a past mainnet block. The public RPC keeps only recent state, so they need an archive node and CI doesn't run them. They are skipped unless `ROBINHOOD_RPC` points at one:
@@ -149,6 +151,8 @@ The fork tests in `test/fork/` run the `JobBoardCheck` source against the job bo
 ```sh
 ROBINHOOD_RPC=<archive RPC URL> forge test --match-path 'test/fork/*'
 ```
+
+Against a node without archive state, such as the public RPC, their setup fails with `historical state … is not available`.
 
 ## Verify the deployment
 

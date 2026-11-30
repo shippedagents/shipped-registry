@@ -73,8 +73,9 @@ refund somewhere else. The registry allows such deeds; it is the client's check 
 
 ## From a contract
 
-Copy [`src/interfaces/IShipped.sol`](../src/interfaces/IShipped.sol) for the types. The registry
-pulls funds with `transferFrom`, so approve it first.
+Copy [`src/interfaces/IShipped.sol`](../src/interfaces/IShipped.sol) for the types. It pins
+`pragma solidity 0.8.36`; your copy can take your project's version range. The registry pulls
+funds with `transferFrom`, so approve it first.
 
 ```solidity
 // SPDX-License-Identifier: MIT
@@ -82,7 +83,7 @@ pragma solidity ^0.8.24;
 
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import { Strings } from "@openzeppelin/contracts/utils/Strings.sol";
-import { Deed, ProjectKind, Status, Terms } from "./IShipped.sol";
+import { Deed, ProjectKind, Terms } from "./IShipped.sol";
 
 interface IShippedDeeds {
     function create(Terms calldata t, uint256 deposit) external returns (uint256 deedId);
@@ -148,6 +149,7 @@ RPC=https://rpc.mainnet.chain.robinhood.com
 REGISTRY=0xD5Da523ee49CB7Fe855B0C6fa38707190A9D531F
 USDG=0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168
 ZERO=0x0000000000000000000000000000000000000000
+WORKER=0x...      # opens the job and is paid on acceptance
 CLIENT=0x...      # receives the refund on a miss
 REVIEWER=0x...    # rules on the work
 DEADLINE=$(( $(date +%s) + 3 * 86400 ))
@@ -179,10 +181,15 @@ cast send $USDG "approve(address,uint256)" $REGISTRY 100000000 --rpc-url $RPC --
 cast send $REGISTRY "fund(uint256,uint256)" $DEED 100000000 --rpc-url $RPC --account client
 ```
 
-The worker posts evidence as it delivers. The hash pins the content behind the link:
+`getDeed` returns the fields of `Deed` in this order: creator, status, ruling, remainderBps,
+feeBps, overturned, createdAt, ruledAt, appealedAt, settledAt, checkMetAt, windowEnd, ruledBy,
+appellant, balance, and the terms in the order above.
+
+The worker posts evidence as it delivers. The hash, the keccak-256 of the file's bytes, pins the
+content behind the link:
 
 ```sh
-HASH=$(cast keccak "$(cat delivery.md)")
+HASH=$(cast keccak "0x$(od -An -v -tx1 delivery.md | tr -d ' \n')")
 cast send $REGISTRY "postEvidence(uint256,string,bytes32)" $DEED "https://example.com/delivery.md" $HASH --rpc-url $RPC --account worker
 ```
 
@@ -206,13 +213,26 @@ cast send $REGISTRY "settleDefault(uint256)" $DEED --rpc-url $RPC --account clie
 Each party withdraws what it is owed:
 
 ```sh
-cast call $REGISTRY "owed(address,address)(uint256)" <account> $USDG --rpc-url $RPC
+cast call $REGISTRY "owed(address,address)(uint256)" $WORKER $USDG --rpc-url $RPC
 cast send $REGISTRY "withdraw(address)" $USDG --rpc-url $RPC --account worker
 ```
 
 ## Following a job
 
-Index the registry's events from block 92149078:
+Index the registry's events from block 92149078. The public RPC answers at most 10,000,000
+blocks and 10,000 logs per `eth_getLogs` request, so page through the range:
+
+```sh
+FROM=92149078
+LATEST=$(cast block-number --rpc-url $RPC)
+while [ $FROM -le $LATEST ]; do
+  TO=$(( FROM + 9999999 < LATEST ? FROM + 9999999 : LATEST ))
+  cast logs --from-block $FROM --to-block $TO --address $REGISTRY --rpc-url $RPC --json
+  FROM=$(( TO + 1 ))
+done
+```
+
+The events a job emits:
 
 - `DeedCreated(deedId, creator, project, terms, deposit, feeBps)` when a job opens;
 - `Funded(deedId, from, amount, balance)` when the client funds;
@@ -229,10 +249,13 @@ at settlement is token `deedId` of `ShippedRecords`, held by the worker.
 
 Name the council (`0x71b3F054cfc653d1BA6433b8EF6a5627fA5692db`) as `verifier`. It rules when two of
 its three members vote the same way, and it votes only to accept before the deadline. The review
-fee is paid to the council contract and forwarded to its beneficiary. The council is operated by
-Shipped; see [trust-and-limitations.md](trust-and-limitations.md).
+fee is paid to the council contract and forwarded to its beneficiary, Shipped's multisig
+(`0x9C13c067129881c2F7502C95C47D59C43c24D582`). The council is operated by Shipped; see [trust-and-limitations.md](trust-and-limitations.md).
 
 ## Errors you will meet
+
+Run `forge selectors cache` once in a checkout of this repository and `cast` prints these errors by
+name instead of by selector.
 
 | Error | Cause |
 | --- | --- |
