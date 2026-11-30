@@ -15,8 +15,8 @@ keep the rules they were opened under. The contracts have not been audited.
 ## The owner
 
 `ShippedDeeds` and `RefundVault` share one owner, a 2-of-2 multisig controlled by Shipped
-(`0x9C13c067129881c2F7502C95C47D59C43c24D582`). The owner can't touch escrow or terms. What it can
-change, and how far each change reaches, is in the README under
+(`0x9C13c067129881c2F7502C95C47D59C43c24D582`). The owner can't touch a bond's escrow or its
+terms. What it can change, and how far each change reaches, is in the README under
 [Privileged roles](../README.md#privileged-roles). Three of those powers reach bonds that are
 already open:
 
@@ -25,11 +25,13 @@ already open:
   fixed per bond.
 - **The renderer.** It changes how bond tokens and records look in wallets. It has no effect on
   any payout.
-- **Vetoes and publishers.** The owner decides, within each two-day review, whether a holders'
-  refund root stands. See [Holders' refunds](#holders-refunds).
+- **Vetoes and publishers.** For a bond that refunds holders, the owner can veto each payout root
+  during its two-day review. A pool takes the publisher in office when its bond settles, so the
+  owner's choice of publisher also reaches bonds already open. See
+  [Holders' refunds](#holders-refunds).
 
-The owner may renounce the registry, which would freeze the fee rate, the treasury, the asset list
-and the pause switch as they stand. It can't renounce the vault.
+The owner may renounce the registry, which would freeze the fee rate, the treasury, the asset list,
+the pause switch and the renderer as they stand. It can't renounce the vault.
 
 ## Judges
 
@@ -54,7 +56,8 @@ Once every window has closed without a ruling, anyone may call `settleDefault`, 
 out at the default split its creator fixed. Nobody is obliged to call it: until someone does, the
 escrow stays where it is, with no time limit. The same holds for `finalize` after an appeal window
 and for `withdraw` after settlement. Shipped runs a keeper that sends these calls, and any account
-can send them instead.
+can send them instead. The keeper doesn't send the treasury's `pay(deedId)`, which passes a settled
+bond's protocol fee on; anyone can.
 
 ## On-chain checks
 
@@ -78,11 +81,16 @@ hold; anyone else can too.
 When a bond pays its project's holders, the vault holds the money and the publisher, a Shipped
 key (`0x0ab603c8dB97E3D9fc5A66f85485ef6144037452`), proposes a Merkle root saying who is owed what.
 The vault checks the proofs, that each account claims once and that the root never pays more than
-it was funded with. It can't check that the allocation is right.
+it was funded with. It can't check that the allocation is right. The publisher and the owner are
+both Shipped's, so Shipped decides each holders' refund.
 
 - A root becomes final two days after it is proposed unless the owner vetoes it. Anyone can
   recompute a root from public transfer history during those two days, but only the owner can act
-  on an error. The owner and the publisher are both Shipped's.
+  on an error.
+- The owner can veto a root during its two-day review. There is no limit on the number of vetoes.
+- If a pool's publisher has not proposed for 14 days and no root is under review or active, the
+  owner can name another publisher for that pool. Any address other than the owner's own can be
+  named. The new publisher's root becomes final after the same two-day review.
 - If a root's total is less than the amount funded, the difference stays in the vault. There is no
   sweep and no second root once one is active.
 - Claims never expire and pay only the account in the leaf. A holder that can't receive the asset
@@ -102,7 +110,8 @@ Every division rounds down.
 The registry itself never loses or creates a unit: at settlement the escrow is divided exactly into
 the verifier fee, the creator's share, the protocol fee and the refund side, and `liabilities`
 tracks every unit it holds. The invariant tests in [`test/Invariant.t.sol`](../test/Invariant.t.sol)
-check that it holds exactly what it owes.
+check that the registry holds exactly what it owes and the vault exactly what its pools have yet to
+pay.
 
 ## Accounts and assets
 
@@ -112,11 +121,14 @@ check that it holds exactly what it owes.
 - **No rescue.** None of the contracts can return tokens sent to it outside the normal calls. Tokens
   sent straight to the registry or the vault stay there for good. A council forwards whatever it
   holds in an asset to its beneficiary.
-- **Plain ERC-20s only.** Settlement moves exact amounts, so a token that charges a fee on transfer
-  or rebases would leave its bonds unable to settle. The owner lists only plain tokens.
+- **Plain ERC-20s only.** The registry and the vault move exact amounts. A token that charges a fee
+  on transfer can't pay an appeal bond and leaves a holders' refund unable to settle, and one that
+  rebases puts the registry's balance out of step with what it owes. The assets listed today,
+  WETH, USDG and SHIPPED, move exact amounts.
 - **Issuer controls.** If an asset's issuer can pause transfers or freeze accounts, those controls
   apply here too. A paused asset blocks withdrawals, and blocks the settlement of bonds that pay
-  holders, until it is unpaused. The registry has no way around them.
+  holders, until it is unpaused. The registry has no way around them. WETH and USDG on Robinhood
+  Chain are upgradeable contracts administered by their issuers.
 
 ## Fee splits
 

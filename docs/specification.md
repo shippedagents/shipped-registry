@@ -168,16 +168,19 @@ interface IMilestoneCheck {
 ```
 
 The registry calls it with the deed's `checkData`, a budget of `CHECK_GAS` (1,000,000 gas), and
-treats a revert or an out-of-gas as "not met". So that a caller can't starve the check of gas, the
-registry refuses to make the call with less than `CHECK_GAS * 64 / 63 + 10,000` gas left
-(`InsufficientGas`). Send `markCheck` and `confirmCheck` with a gas limit of at least 1,200,000.
+treats `false`, a revert or an out-of-gas as "not met". A check that returns anything other than an
+ABI-encoded `bool` makes the registry's call revert instead. So that a caller can't starve the
+check of gas, the registry refuses to make the call with less than `CHECK_GAS * 64 / 63 + 10,000`
+gas left (`InsufficientGas`). Send `markCheck` and `confirmCheck` with a gas limit of at least
+1,200,000.
 
 `markCheck(uint256 deedId)`, callable by anyone on an `Open` deed with a check:
 
 - With no mark: if the check is met and `block.timestamp <= D`, records `checkMetAt` and emits
   `CheckMarked`. Otherwise `CheckNotMet` or `WindowClosed`.
 - With a mark: samples the check again, at any time. If it no longer holds, the mark is cleared
-  (`CheckLapsed`). It never reverts on a sample.
+  (`CheckLapsed`). A sample reverts only with too little gas (`InsufficientGas`) or a malformed
+  answer from the check.
 
 `confirmCheck(uint256 deedId) returns (bool accepted)`, callable by anyone:
 
@@ -280,15 +283,15 @@ window and the publisher in office at that moment.
   pool has no root. `root` is nonzero and `0 < total <= funded`. Emits `Proposed`.
 - Review: a root becomes active `REVIEW_WINDOW` (2 days) after it is proposed. Until then the
   owner may `veto(deedId, reason)` it, which clears the root and emits `Vetoed`; the publisher can
-  then propose again. An active root is final.
+  then propose again. Any number of roots can be vetoed. An active root is final.
 - `claim(deedId, account, amount, proof)` and `claimMany(Claim[])`: anyone may submit; the payment
   goes only to `account`. Each account claims once per deed; the amounts paid never exceed the
   root's `total`. Claims never expire and there is no sweep.
 - `setPublisher(publisher)` (owner) sets the publisher for pools funded afterwards.
   `reassign(deedId, publisher)` (owner) moves one pool, only when it has no root under review or
   active and `REASSIGN_AFTER` (14 days) has passed since its last proposal, or since funding if
-  there was none. The owner can never be the publisher (`OwnerCannotPublish`) and can't renounce
-  the vault (`CannotRenounce`).
+  there was none. Neither function accepts the owner's own address (`OwnerCannotPublish`); any
+  other address is accepted. The owner can't renounce the vault (`CannotRenounce`).
 
 Leaves are double-hashed and bound to the chain, the vault and the deed:
 
@@ -319,9 +322,13 @@ The method isn't enforced on chain; it is the rule Shipped's publisher follows, 
   pro rata, repeated until stable.
 - Each amount is `floor(funded * weight / totalWeight)`, zeros dropped. If no holder has weight,
   the whole amount is one leaf to the treasury.
-- The manifest is canonical JSON (sorted keys, no whitespace) listing every input and claim;
-  `manifestHash` is the keccak-256 of its bytes. Shipped serves it at
-  `https://api.shipped.bond/v1/refunds/<deedId>/manifest`.
+- The tree's leaves are sorted by hash and paired in order, each node hashing its two children in
+  sorted order, and an odd node is paired with itself.
+- The manifest is canonical JSON (sorted keys, no whitespace) listing every input and every claim
+  with its proof; `manifestHash` is the keccak-256 of its bytes. Shipped serves it at
+  `https://api.shipped.bond/v1/refunds/<deedId>/manifest`. To check a root, compute each claim's
+  leaf with the formula above, verify its proof against the root, and check that the amounts add
+  up to `total`.
 
 ## Fee splits
 
@@ -395,7 +402,9 @@ tests.
 
 `LedgerTreasury` is the registry's treasury on mainnet. It has no owner; its parameters are
 immutable: `PAGE_SHARE_BPS` 5,000, `FIRST_BOND` 2, and `HOUSE` and `UNCLAIMED` both the owner
-multisig. `LEDGER` is an ERC-721 whose piece `k` stands for bond No. `k`.
+multisig. `LEDGER` is an ERC-721 whose piece `k` stands for bond No. `k`. On mainnet it is the
+Shipped Ledger collection, `0x88eFCEeF7e35F5A318a62e9B383705811Db34667`, which Shipped owns and
+which is outside this repository. Its `END_TIME` is 0, so its minting never closes.
 
 - `activate()` records the moment the registry first names it treasury; `retire()` the moment the
   registry names another one. Anyone may call either.
@@ -404,7 +413,8 @@ multisig. `LEDGER` is an ERC-721 whose piece `k` stands for bond No. `k`.
   `PAGE_SHARE_BPS` of it to the current holder of the bond's piece and the rest to `HOUSE`. A bond
   with no piece (before `FIRST_BOND`, past the collection's supply, or never minted once minting
   has ended) sends the page share to `UNCLAIMED`. A piece still to be minted makes `pay` wait
-  (`PageNotMinted`).
+  (`PageNotMinted`). Nothing calls `pay` automatically; until someone does, the fee stays in the
+  treasury.
 - `feeOf`, `pageOf` and `canPay` are the matching views.
 
 ## Owner settings

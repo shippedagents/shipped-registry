@@ -20,13 +20,15 @@ the rollup's own block numbers.
   public bonds from deed 2; deed 1 was a test bond.
 - In block 105129089 the owner named both on the registry, retiring the previous treasury and
   renderer, and allowed SHIPPED (`0xCdF2aD9e12D599640321372499768eCA4C4C0000`) as an escrow asset.
+  No bond had settled before this block, so neither earlier treasury received a fee.
 
 ## 2026-10-20
 
 - Deployed the appeal council, `AgentCouncil` at `0xC0519205a4B96e33D92caFa63d8FEfe99d939B49`
   (block 93583630).
 - Deployed the first `LedgerTreasury` at `0xc6433Ac2EFCeDac422a9e96168cD6898893a36aa` (block
-  93605994), named treasury in block 93606718.
+  93605994), named treasury in block 93606718 in place of the owner multisig. Its `LEDGER` is an
+  earlier Shipped Ledger collection, `0x7E1c57052e7AB234Afe0DE400BF894F32388689C`.
 
 ## 2026-10-18
 
@@ -38,6 +40,7 @@ the rollup's own block numbers.
   (`0x8C24cbbe72c1405D368027483D0737596D2ebfC3`), `StaticCallCheck`
   (`0x2e7C4F0F2e6079C3B5F7Cd2440308234CBDc537D`) and the council, `AgentCouncil`
   (`0x71b3F054cfc653d1BA6433b8EF6a5627fA5692db`), in blocks 92149028 to 92149253.
-- Protocol fee 100 bps. WETH and USDG allowed as escrow assets.
+- Protocol fee 100 bps. WETH and USDG allowed as escrow assets. The owner multisig was the treasury
+  from deployment.
 - Ownership of the registry and the vault passed to the multisig
   `0x9C13c067129881c2F7502C95C47D59C43c24D582` (blocks 92149468 and 92149532).
