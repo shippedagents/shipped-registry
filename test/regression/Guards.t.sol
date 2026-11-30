@@ -6,14 +6,12 @@ import { ShippedDeeds } from "../../src/ShippedDeeds.sol";
 import { DeedFeeSplitFactory } from "../../src/DeedFeeSplitFactory.sol";
 import { Terms } from "../../src/interfaces/IShipped.sol";
 
-/// Regression tests for three guards added before deployment. Each replays the original attack
-/// and asserts that it now fails.
+/// Three guards in the deployed contracts, each run against the calls it refuses.
 contract GuardsTest is ShippedBase {
     /// A split's address is known before its deed exists (`predict(deedCount + 1)`), and
-    /// `_validate` only compares roles with msg.sender. A creator could name its future split as
-    /// the appeal panel, appeal the verifier's rejection and overturn it through `execute`. The
-    /// factory now refuses a split whose address is one of the deed's roles or its `refundTo`, and
-    /// `execute` refuses the registry as a target.
+    /// `_validate` compares roles only with msg.sender. The factory refuses a split whose address
+    /// is one of the deed's roles or its `refundTo`, so a creator can't sit on its own appeal panel
+    /// through its split, and `execute` refuses the registry as a target.
     function test_creatorCannotDecideItsOwnAppealThroughItsSplit() public {
         uint256 nextId = registry.deedCount() + 1;
         address futureSplit = splits.predict(nextId);
@@ -21,9 +19,8 @@ contract GuardsTest is ShippedBase {
         t.appealPanel = futureSplit;
         uint256 id = _create(t, 5 ether);
         assertEq(id, nextId);
-        // Fixed at the source: the factory refuses a split whose address one of the deed's roles
-        // names, so the creator can never hold the panel through it. (Separately, a split can no
-        // longer call the registry at all: DeedFeeSplitTest.test_executeNeverReachesTheRegistry.)
+        // The factory refuses the split, so nothing exists at the panel's address. A split can't
+        // call the registry either: DeedFeeSplitTest.test_executeNeverReachesTheRegistry.
         vm.prank(creator);
         vm.expectRevert(DeedFeeSplitFactory.SplitIsARole.selector);
         splits.create(id, 1);
@@ -42,10 +39,8 @@ contract GuardsTest is ShippedBase {
         );
     }
 
-    /// A title of stray UTF-8 continuation bytes used to make the line breaker underflow, so a
-    /// creator could make its deed tokens and its record unrenderable (for example to keep a NOT
-    /// SHIPPED stamp out of wallets). The renderer now makes every title well-formed UTF-8 before
-    /// it breaks it into lines.
+    /// The renderer makes every title well-formed UTF-8 before it breaks it into lines, so a title
+    /// of stray continuation bytes still renders.
     function test_tokenURIRendersATitleWithStrayContinuationBytes() public {
         bytes memory title = new bytes(61);
         for (uint256 i; i < 61; ++i) {
@@ -58,10 +53,8 @@ contract GuardsTest is ShippedBase {
         assertTrue(ok, "tokenURI reverts for this title");
     }
 
-    /// `_jsonEscape` used to re-copy its whole output for every input byte, and a control
-    /// character becomes six bytes, so a 2,048-byte milestone of control characters needed about
-    /// 300M gas of memory. It now escapes into a buffer sized once, and the token URI fits a
-    /// 30M-gas eth_call.
+    /// A control character escapes to six bytes. `_jsonEscape` writes into a buffer sized once, so
+    /// the token URI of a 2,048-byte milestone of control characters fits a 30M-gas eth_call.
     function test_tokenURIRendersAControlCharacterMilestoneInAnEthCall() public {
         bytes memory milestone = new bytes(2_048);
         for (uint256 i; i < milestone.length; ++i) {

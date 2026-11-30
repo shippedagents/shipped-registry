@@ -15,7 +15,7 @@ Don't open a public issue, pull request or discussion about a vulnerability.
 Please include:
 
 - the contract and function affected, and the addresses or transaction hashes involved;
-- what an attacker could do with it, and what it would cost them;
+- what someone could do with it, and what it would cost them;
 - how to reproduce it. A Foundry test, against a fork of mainnet or the contracts in this
   repository, is the most useful proof.
 

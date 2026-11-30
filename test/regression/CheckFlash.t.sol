@@ -100,14 +100,10 @@ contract Create2Marker {
     }
 }
 
-/// Regression tests. CHECK_HOLD is meant to stop a check "met for one block
-/// with borrowed money", but the check used to be sampled only inside `markCheck` and
-/// `confirmCheck`, both sent by the attacker. A check met for one transaction at the mark and
-/// again at the confirm an hour later accepted the deed, and nothing in between could void the
-/// mark, so the creator took the escrow the terms owed holders. Now anyone can re-sample a pending
-/// mark with `markCheck`, which lapses it when the check does not hold, and a keeper can sample
-/// marked deeds through the hold. Each test replays the attack with a watcher sampling during the
-/// hold and asserts the deed is not accepted.
+/// A check met only inside the marker's own transactions never accepts a deed. Anyone can
+/// re-sample a pending mark with `markCheck`, which lapses it when the check doesn't hold, and a
+/// keeper samples marked deeds through CHECK_HOLD. Each test meets the check for one transaction at
+/// `markCheck` and again at `confirmCheck` an hour later, with a watcher sampling in between.
 contract CheckFlashTest is ShippedBase {
     LiquidityPool internal pool;
     FlashLender internal lender;
@@ -138,12 +134,12 @@ contract CheckFlashTest is ShippedBase {
         id = _create(t, 10 ether);
     }
 
-    /// Between the attacker's two transactions a watcher samples the check through every entry
+    /// Between the marker's two transactions a watcher samples the check through every entry
     /// point the registry offers, as a keeper does during a hold.
     function _watchTheHold(uint256 id, uint256 markedAt) internal {
         for (uint256 m = 1; m < 60; m += 7) {
             vm.warp(markedAt + m * 1 minutes);
-            assertFalse(registry.checkMet(id), "not met outside the attacker's transactions");
+            assertFalse(registry.checkMet(id), "not met outside the marker's transactions");
             vm.startPrank(bob);
             (bool marked,) = address(registry).call(abi.encodeCall(ShippedDeeds.markCheck, (id)));
             (bool confirmed,) =
@@ -170,11 +166,11 @@ contract CheckFlashTest is ShippedBase {
         assertEq(pool.liquidity(), 50 ether, "the pool is back to its honest 50 WETH");
 
         _watchTheHold(id, markedAt);
-        try marker.run(id, 1_000 ether, false) { } catch { } // same trick for the confirm
+        try marker.run(id, 1_000 ether, false) { } catch { } // the same for the confirmation
 
         assertTrue(
             registry.getDeed(id).ruling != Ruling.CheckMet,
-            "a check met only inside the attacker's own transactions accepted the deed"
+            "a check met only inside the marker's own transactions accepted the deed"
         );
     }
 
@@ -194,7 +190,7 @@ contract CheckFlashTest is ShippedBase {
 
         assertTrue(
             registry.getDeed(id).ruling != Ruling.CheckMet,
-            "code that existed only inside the attacker's transactions accepted the deed"
+            "code that existed only inside the deployer's transactions accepted the deed"
         );
     }
 }

@@ -756,8 +756,8 @@ contract ShippedDeedsTest is ShippedBase {
         registry.markCheck(id);
     }
 
-    /// A check that reverts reads as not met, but one that answers with malformed data makes the
-    /// call revert. The deed still settles by default once its windows close.
+    /// A check that reverts reads as not met. One that answers with malformed data makes the call
+    /// revert, and the deed still settles by default once its windows close.
     function test_check_thatAnswersMalformedDataMakesTheCallRevert() public {
         Terms memory t = _checkTerms(1);
         t.check = address(new GarbledCheck());

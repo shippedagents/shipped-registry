@@ -35,13 +35,11 @@ contract HeavyCheck is IMilestoneCheck {
     }
 }
 
-/// Regression tests. `_checkMet` treats any failure of the check call as
-/// "not met", including an out-of-gas the caller causes by sending `confirmCheck` with a tight gas
-/// limit (EIP-150 keeps 1/64 back, enough to write `checkMetAt = 0`). A mark set in the last day
-/// before the deadline could not be set again, so the deed settled at its default split, here a
-/// full refund, although the check held the whole time. A guard in the catch would not have been
-/// enough: StaticCallCheck swallows its target's out-of-gas and returns false. `_checkMet` now
-/// refuses to run unless the check can have its full budget (`InsufficientGas`).
+/// `_checkMet` reads any failure of the check call as "not met", an out-of-gas included, and
+/// StaticCallCheck returns false when its target runs out. EIP-150 keeps 1/64 of the gas back from
+/// the call, enough to write `checkMetAt = 0` afterwards. So `_checkMet` refuses to run unless the
+/// check can have its full budget (`InsufficientGas`), and no gas limit a caller picks can lapse a
+/// check that holds.
 contract CheckGasTest is ShippedBase {
     function test_metCheckCannotBeLapsedByStarvingItsGas() public {
         HeavyTarget heavy = new HeavyTarget();
@@ -88,9 +86,9 @@ contract CheckGasTest is ShippedBase {
         );
     }
 
-    /// The guard used to run before the check's data was read from storage, so with 1,024 bytes
-    /// of `checkData` (33 cold slots) the check got about 70k gas less than the guard measured.
-    /// An honest check that needs more than what was left could be lapsed by a tight gas limit.
+    /// The guard measures the gas left after `checkData` is read from storage. With 1,024 bytes of
+    /// `checkData` (33 cold slots) that read costs about 70k gas, and a check that needs close to
+    /// its whole budget still gets all of it.
     function test_metCheckWithFullCheckDataCannotBeLapsedByStarvingItsGas() public {
         HeavyCheck heavy = new HeavyCheck(3_550);
         Terms memory t = _terms();
@@ -105,7 +103,7 @@ contract CheckGasTest is ShippedBase {
         uint256 before = gasleft();
         assertTrue(heavy.isMet(id, t.checkData));
         uint256 cost = before - gasleft();
-        assertGt(cost, 940_000, "more than the check got before the fix");
+        assertGt(cost, 940_000, "the check needs close to its whole budget");
         assertLt(cost, registry.CHECK_GAS(), "inside the budget the registry promises");
 
         vm.warp(block.timestamp + 1 days);

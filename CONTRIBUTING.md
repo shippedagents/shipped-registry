@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking the time to improve the registry. Read this before opening a pull request.
+Read this before opening a pull request.
 
 ## The deployed source doesn't change
 
@@ -11,7 +11,7 @@ behavior means new contracts; open an issue to discuss it first, or follow
 [SECURITY.md](SECURITY.md) if it is a vulnerability. A few comments in `src/` refer to files
 outside this repository; they stay as deployed.
 
-Contributions are welcome everywhere else: tests, documentation, the scripts, CI and examples.
+Everything else is open to changes: tests, documentation, the scripts, CI and examples.
 
 ## Before you open a pull request
 
@@ -26,10 +26,10 @@ script/check-vendored.sh
 script/export-abi.sh && git diff --exit-code abi
 ```
 
-CI runs the same checks. `forge fmt` skips `src/` on purpose.
+CI runs the same checks. `forge fmt` skips `src/`, which stays exactly as deployed.
 
 - Keep each pull request to one change, with a test when it changes behavior a test can see.
-- Write commit messages in the imperative, lowercase, and short: `test: cover a lapsed check mark`.
+- Write short commit messages in lowercase and the imperative: `test: cover a lapsed check mark`.
 - Documentation states what the code does. Check every statement against the source.
 
 ## Reporting bugs

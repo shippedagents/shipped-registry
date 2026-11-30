@@ -3,8 +3,7 @@
 The registry holds each bond's money under the terms its creator fixed, and no one can take it
 out of those terms. Everything else depends on people and systems the contracts can't check: the
 judges a bond names, the publisher of holders' refunds, the owner's settings, the tokens held in
-escrow and the chain itself. This page sets out each of those, and the limits that come with
-immutable code.
+escrow and the chain itself.
 
 ## The code can't change
 
@@ -147,10 +146,10 @@ Robinhood Chain is a rollup with a single sequencer, which orders transactions a
   out by the sequencer near the end of a window can miss it. Windows are at least one hour; don't
   leave a ruling or an appeal to the last minutes.
 - `block.number` on this chain returns an estimate of the parent chain's block number, not the
-  rollup's own block. None of these contracts read it. Indexers should take block numbers from
-  receipts and logs, which carry the rollup's own numbering.
+  rollup's own block. None of these contracts read it. For the rollup's own numbering, take block
+  numbers from receipts and logs.
 - Transactions are confirmed by the sequencer first and settled on the parent chain later. An
-  indexer should allow for that before treating an event as final.
+  indexer that treats an event as final needs to allow for that.
 - `tokenURI` builds the image on chain. For the longest title and milestone the registry accepts
   it costs about 9.4 million gas in an `eth_call`, which a node with a lower `eth_call` gas cap
   will refuse.

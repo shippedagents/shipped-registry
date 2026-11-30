@@ -1,7 +1,7 @@
 # Changelog
 
-Deployments of the registry on Robinhood Chain mainnet, chain ID 4663. Deployed contracts never
-change: each entry adds contracts, and settings changes are made by the owner on chain. Blocks are
+Deployments of the registry on Robinhood Chain mainnet, chain ID 4663, and the publication of their
+source. Deployed contracts never change: each entry adds contracts, and settings changes are made by the owner on chain. Blocks are
 the rollup's own block numbers.
 
 ## 2026-11-29
