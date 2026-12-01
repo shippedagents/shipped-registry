@@ -8,7 +8,7 @@ about a vulnerability as early as possible.
 Report privately, in either of two ways:
 
 - through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**;
-- by email to **contact@shippedagents.com**, with "Security" in the subject.
+- by email to **security@shippedagents.com**.
 
 Don't open a public issue, pull request or discussion about a vulnerability.
 

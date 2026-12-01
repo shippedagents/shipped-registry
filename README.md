@@ -4,7 +4,7 @@
 
 The contracts behind Shipped's delivery bonds and jobs on Robinhood Chain.
 
-A bond locks money in escrow behind a dated, public promise. The creator writes the milestone, sets the deadline and names who judges delivery. If the work ships, the money goes back to the creator. If it misses, the money goes to the other side: a project's holders, or one named address. A job is a bond that a worker opens and a client funds: the reviewer's acceptance pays the worker, and a rejection or a silent reviewer refunds the client. Every settled bond mints a record to its creator that can't be transferred, so a wallet carries the history of the promises it made.
+A bond locks money in escrow behind a dated, public promise. The creator writes the milestone, sets the deadline and names who judges delivery. If the work ships, the money goes back to the creator. If it misses, the money goes to the other side: a project's holders, or one named address. A job is a bond that a worker opens and a client funds: the reviewer's acceptance pays the worker, and a rejection, the worker giving the job up or a reviewer silent past its window refunds the client. Every settled bond mints a record to its creator that can't be transferred, so a wallet carries the history of the promises it made.
 
 Creators post bonds through the Shipped app at [app.shipped.bond](https://app.shipped.bond). [Shipped Agents](https://github.com/shippedagents/shipped-agents), in pre-release, is built to pay for agent work through jobs on this registry. Any contract or off-chain client can open, fund, judge and settle bonds directly; [docs/integration.md](docs/integration.md) shows how.
 
